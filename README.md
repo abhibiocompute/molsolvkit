@@ -502,7 +502,7 @@ final_work/
     ├── geom.xyz                      # RDKit starting geometry
     ├── water/
     │   ├── mopac/                    # job.mop, job.out, job.arc, logs
-    │   ├── orca/                     # job.inp, job.out, job.gbw, logs
+    │   ├── orca/                     # job.inp, job.out (ORCA stdout), job.err, job.gbw
     │   ├── surface/                  # multiwfn.out, multiwfn.err, multiwfn_commands.txt
     │   ├── mopac_result.json         # cached parsed result + fingerprint
     │   ├── orca_result.json
@@ -521,6 +521,7 @@ final_work/
 
 - **No Psi4 mode.** Psi4 lacks native SMD; the 27-QM set requires ORCA's SMD output and ORCA's `.gbw` → Molden conversion for Multiwfn.
 - **ORCA versions**: input uses the `%cpcm / smd true / SMDSOLVENT "..." / end` block and parsing targets the ORCA 5/6 SMD output fields (`Total Energy`, `SMD CDS free energy correction energy`, `Virial Ratio`, `Magnitude (a.u.)`, `ORBITAL ENERGIES`). If a different ORCA version renames a field, the row error reports exactly which value was missing.
+- **ORCA output and logs**: ORCA writes to stdout/stderr, so `molsolvkit` captures them as `orca/job.out` and `orca/job.err` in the work directory (this is the first place to look when an ORCA step fails). A failed parallel ORCA run (e.g. `Tool-Parallel` / grid errors with a `shared_openmpi` build) usually means the matching OpenMPI runtime/module is not loaded; test with `--qm-threads 1` first, then load the OpenMPI version ORCA was built against for parallel runs, or use `--qm-threads 1 --jobs N` to parallelize across molecules instead.
 - **ORCA threads**: on Linux/macOS each ORCA job defaults to logical CPUs / `--jobs` threads and runs in parallel (`%pal nprocs N end`) when that number is > 1. On Windows the default is 1 thread because parallel ORCA needs MPI; pass `--qm-threads N` if your MPI setup works, otherwise leave it at 1.
 - **MOPAC keywords**: the default `EF GNORM=1.0` matches the reference workflow. For tighter geometries use e.g. `--mopac-keywords "EF GNORM=0.01 PRECISE"`; for a single point use `--mopac-task sp`.
 - **CHELPG**: not an optimization keyword; it requests CHELPG charges and is not needed for the 55 descriptors. Add it manually with `--qm-extra CHELPG` if you want it in the ORCA output.
@@ -586,10 +587,10 @@ The repository is prepared for `https://github.com/abhibiocompute/molsolvkit`.
 4. On GitHub: **Settings → Environments → New environment** → name it `pypi` (optionally restrict to tags `v*`).
 5. Release:
    ```bash
-   git tag v0.1.1
-   git push origin v0.1.1
+   git tag v0.1.2
+   git push origin v0.1.2
    ```
-   `.github/workflows/release.yml` runs tests, checks that the tag matches the `pyproject.toml` version, builds sdist/wheel, validates with `twine check`, and publishes to PyPI using OIDC trusted publishing. Replace `v0.1.1` with the version in `pyproject.toml` for every new release (PyPI does not allow re-uploading an existing version).
+   `.github/workflows/release.yml` runs tests, checks that the tag matches the `pyproject.toml` version, builds sdist/wheel, validates with `twine check`, and publishes to PyPI using OIDC trusted publishing. Replace `v0.1.2` with the version in `pyproject.toml` for every new release (PyPI does not allow re-uploading an existing version).
 6. Users install with `pip install molsolvkit`. For a new version, bump `version` in `pyproject.toml` (and `CITATION.cff`), commit, and push the matching `vX.Y.Z` tag.
 
 ## Citation

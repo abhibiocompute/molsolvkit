@@ -377,6 +377,14 @@ class TestDefaultTwoSolventPipeline(PipelineTestBase):
         self.assertIn('  SMDSOLVENT "WATER"', water_in)
         self.assertIn('  SMDSOLVENT "1-OCTANOL"', oct_in)
 
+        # ORCA writes to stdout; the runner must capture it as job.out + job.err.
+        for solv in ("water", "octanol"):
+            orca_dir_s = work_dir / "0001_ethanol" / solv / "orca"
+            orca_out = (orca_dir_s / "job.out").read_text(encoding="utf-8")
+            self.assertIn("TOTAL SCF ENERGY", orca_out)
+            self.assertIn("****ORCA TERMINATED NORMALLY****", orca_out)
+            self.assertTrue((orca_dir_s / "job.err").is_file())
+
         # Surface workflow logs kept; scratch removed after each solvent.
         for solv in ("water", "octanol"):
             sdir = work_dir / "0001_ethanol" / solv / "surface"

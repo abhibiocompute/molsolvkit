@@ -150,7 +150,6 @@ def fake_mopac(args) -> int:
 
 def fake_orca(args) -> int:
     inp = Path(args[-1])
-    out = inp.with_name(inp.stem + ".out")
     gbw = inp.with_name(inp.stem + ".gbw")
     text = inp.read_text(encoding="utf-8")
     lines = text.splitlines()
@@ -165,19 +164,16 @@ def fake_orca(args) -> int:
 
     fail_solvents = _csv_set("FAKE_ORCA_FAIL_SOLVENTS")
     bad_solvents = _csv_set("FAKE_ORCA_BAD_OUTPUT_SOLVENTS")
+    # Like real ORCA, write the main output to stdout (never create job.out
+    # directly); molsolvkit must redirect stdout to job.out.
     if charge in _fail_charges("FAKE_ORCA_FAIL_CHARGES") or smd.lower() in fail_solvents:
-        out.write_text(
-            "aborting the run: fake ORCA failure\n"
-            "ORCA finished by error termination in SCF\n",
-            encoding="utf-8",
-        )
-        print("fake orca: aborting the run", file=sys.stderr)
+        print("aborting the run: fake ORCA failure", file=sys.stderr)
+        print("ORCA finished by error termination in SCF", file=sys.stderr)
         return 1
     if smd.lower() in bad_solvents:
-        out.write_text(
+        sys.stdout.write(
             "    ORCA fake incomplete run\n"
-            "  SCF NOT CONVERGED AFTER 125 CYCLES\n",
-            encoding="utf-8",
+            "  SCF NOT CONVERGED AFTER 125 CYCLES\n"
         )
         return 0
 
@@ -198,7 +194,7 @@ def fake_orca(args) -> int:
 
     e_before_cds = e_ha - cds / 627.509474
 
-    out.write_text(
+    sys.stdout.write(
         f"""\
     {_FAKE}: ORCA SMD single point
     Route: {route.strip()}
@@ -238,8 +234,7 @@ Magnitude (a.u.)   :      {dipole_au:.6f}
 Magnitude (Debye)  :      {dipole_au * 2.541746473:.5f}
 
 ****ORCA TERMINATED NORMALLY****
-""",
-        encoding="utf-8",
+"""
     )
     gbw.write_text(
         f"SMD={smd}\nCHARGE={charge}\nMULT={mult}\nROUTE={route.strip()}\n",

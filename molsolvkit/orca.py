@@ -309,23 +309,36 @@ def run_orca(
     )
 
     env = build_run_env(exe, "orca")
-    rc, elapsed, timed_out = run_command(exe_command(exe, ["job.inp"]), cwd=job_dir, env=env, timeout=timeout)
+    # ORCA writes its main output to stdout (the usual invocation is
+    # `orca job.inp > job.out`), so capture stdout as job.out and stderr as job.err.
+    rc, elapsed, timed_out = run_command(
+        exe_command(exe, ["job.inp"]),
+        cwd=job_dir,
+        env=env,
+        timeout=timeout,
+        stdout_name="job.out",
+        stderr_name="job.err",
+    )
 
     if timed_out:
         raise EngineError(f"ORCA timed out after {timeout:g} s")
 
     text = read_text(job_dir / "job.out")
+    err_text = read_text(job_dir / "job.err")
     if rc != 0:
         hint = (
             _orca_hint(text)
-            or tail_text(job_dir / "stderr.log")
-            or tail_text(job_dir / "stdout.log")
+            or _orca_hint(err_text)
+            or tail_text(job_dir / "job.err")
+            or tail_text(job_dir / "job.out")
         )
         raise EngineError(clean_error(f"ORCA exited with code {rc}" + (f": {hint}" if hint else ""), 400))
 
-    if not text:
-        hint = tail_text(job_dir / "stderr.log") or tail_text(job_dir / "stdout.log")
-        raise EngineError(clean_error("ORCA produced no job.out" + (f": {hint}" if hint else ""), 400))
+    if not text.strip():
+        hint = _orca_hint(err_text) or tail_text(job_dir / "job.err")
+        raise EngineError(
+            clean_error("ORCA produced no output in job.out" + (f": {hint}" if hint else ""), 400)
+        )
 
     try:
         values = parse_orca_smd_output(text)
