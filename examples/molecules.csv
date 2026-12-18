@@ -1,0 +1,6 @@
+id,smiles,charge,multiplicity
+ethanol,CCO,0,1
+benzene,c1ccccc1,0,1
+aspirin,CC(=O)Oc1ccccc1C(=O)O,0,1
+caffeine,Cn1cnc2c1c(=O)n(c(=O)n2C)C,0,1
+nitrobenzene,[O-][N+](=O)c1ccccc1,0,1

@@ -1,0 +1,55 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "molsolvkit"
+version = "0.1.0"
+description = "Two-solvent quantum solvation descriptors from SMILES: MOPAC COSMO optimization, ORCA SMD single points, and Multiwfn molecular-surface analysis."
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+authors = [{ name = "Abhishek Tripathi" }]
+keywords = [
+    "computational chemistry",
+    "solvation",
+    "SMD",
+    "COSMO",
+    "MOPAC",
+    "ORCA",
+    "Multiwfn",
+    "molecular descriptors",
+    "QSAR",
+    "ADMET",
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Scientific/Engineering :: Chemistry",
+    "Operating System :: OS Independent",
+]
+dependencies = [
+    "rdkit",
+    "pandas",
+    "openpyxl",
+]
+
+[project.optional-dependencies]
+dev = ["build", "twine"]
+
+[project.urls]
+Homepage = "https://github.com/abhibiocompute/molsolvkit"
+Repository = "https://github.com/abhibiocompute/molsolvkit"
+Issues = "https://github.com/abhibiocompute/molsolvkit/issues"
+
+[project.scripts]
+molsolvkit = "molsolvkit.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["molsolvkit*"]
