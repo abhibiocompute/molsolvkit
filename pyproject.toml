@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "molsolvkit"
-version = "0.1.2"
+version = "0.1.3"
 description = "Two-solvent quantum solvation descriptors from SMILES: MOPAC COSMO optimization, ORCA SMD single points, and Multiwfn molecular-surface analysis."
 readme = "README.md"
 requires-python = ">=3.9"

@@ -42,6 +42,7 @@ The default solvent pair reproduces the water / 1-octanol workflow:
 - [What is computed](#what-is-computed)
 - [Output columns and units](#output-columns-and-units)
 - [CLI reference](#cli-reference)
+- [Exploring options](#exploring-options)
 - [Caching, work directory and resume](#caching-work-directory-and-resume)
 - [Notes and troubleshooting](#notes-and-troubleshooting)
 - [Development and tests](#development-and-tests)
@@ -103,8 +104,9 @@ molsolvkit --check \
   --orca-path "/opt/orca/orca" \
   --multiwfn-path "$HOME/Multiwfn/Multiwfn_noGUI"
 
-# 2. List built-in solvent presets (EPS + ORCA SMD name)
-molsolvkit --list-solvents
+# 2. Explore the available choices
+molsolvkit --list-solvents     # solvent presets: label, MOPAC EPS, ORCA SMD name
+molsolvkit --list-methods      # MOPAC Hamiltonians, ORCA methods, suggested basis sets
 
 # 3. Run the default two-solvent workflow on five example drugs (water + 1-octanol)
 molsolvkit examples/five_drugs.csv \
@@ -113,6 +115,14 @@ molsolvkit examples/five_drugs.csv \
   --multiwfn-path "$HOME/Multiwfn/Multiwfn_noGUI" \
   --jobs 2 --qm-threads 8 \
   -o final.csv
+```
+
+The input file can be given in three equivalent ways:
+
+```bash
+molsolvkit five_drugs.csv ...              # positional
+molsolvkit --input five_drugs.csv ...      # long option
+molsolvkit -i five_drugs.csv ...           # short option
 ```
 
 If `-o` is omitted, the CSV is written next to the input as `<input_stem>_descriptors.csv` (`descriptors.csv` in the current directory when using `--smiles`). Work files and cache go to `<output_stem>_work/` unless `--work-dir` is given.
@@ -162,12 +172,7 @@ ORCA defaults to **1 thread** on Windows (parallel ORCA needs MPI); pass `--qm-t
   tail -f molsolvkit.log
   ```
 - **Resume:** if the job is interrupted or some rows fail, rerun the same command with the same output/work directory; completed stages are reused and only missing/failed stages rerun. Use `--force` to recompute everything.
-- **SLURM:** a small job template is included at `examples/run_slurm.sh`:
-  ```bash
-  # edit MOPAC_BIN / ORCA_BIN / MULTIWFN_BIN inside the script (or export them)
-  sbatch examples/run_slurm.sh examples/five_drugs.csv
-  ```
-  Adjust `#SBATCH --cpus-per-task`, `JOBS` and `THREADS` to your node; by default two molecules run in parallel with eight ORCA threads each.
+- **Compute nodes / schedulers:** for long batches on a cluster, run the **same `molsolvkit` command** inside your own scheduler job (PBS/Torque `qsub`, Slurm `sbatch`, etc.) on a compute node — login nodes are shared and often throttled. No scheduler scripts are shipped; keep `--jobs × --qm-threads` within the cores you requested, and optionally `export OMP_NUM_THREADS=1` before launching to stop OpenMP MOPAC from oversubscribing threads.
 - **Shared clusters / no root:** install with `pip install --user molsolvkit` or activate a venv/conda environment; `module load` your MOPAC/ORCA/Multiwfn installation and pass the resulting executable paths (or put them on `PATH` and omit the path flags).
 - **Scratch space:** ORCA and Multiwfn write sizeable temporary files; put `--work-dir` on a fast local disk (not a slow network mount). Spaces in installation paths are fine; if ORCA/MPI complains, use a work path without spaces.
 
@@ -423,16 +428,17 @@ Regexes follow the reference `parse_surface.py`; where Multiwfn prints a value i
 ## CLI reference
 
 ```
-molsolvkit [--input FILE | --smiles SMILES ...] [options]
+molsolvkit [FILE | --input FILE | -i FILE | --smiles SMILES ...] [options]
 molsolvkit --check  --mopac-path ... --orca-path ... [--multiwfn-path ...] [options]
 molsolvkit --list-solvents
+molsolvkit --list-methods
 ```
 
 ### Input/output
 
 | Option | Default | Description |
 |---|---|---|
-| `--input FILE`, `-i FILE` | – | input CSV/TSV/XLSX/TXT/SMI (mutually exclusive with `--smiles`) |
+| `FILE`, `--input FILE`, `-i FILE` | – | input CSV/TSV/XLSX/TXT/SMI — positional or flag, all equivalent (mutually exclusive with `--smiles`) |
 | `--smiles SMI [SMI ...]` | – | one or more SMILES strings |
 | `--smiles-col`, `--id-col`, `--charge-col`, `--mult-col` | auto | explicit column names |
 | `--sheet NAME_OR_INDEX` | first sheet | Excel sheet |
@@ -453,7 +459,8 @@ molsolvkit --list-solvents
 | `--orca-2mkl PATH` | `orca_2mkl` executable (default: beside ORCA, then PATH) |
 | `--no-surface` | skip Multiwfn: output 27 QM descriptors only, no Multiwfn/orca_2mkl required |
 | `--check` | resolve paths/settings, print configuration, exit |
-| `--list-solvents` | print built-in solvent presets, exit |
+| `--list-solvents` | print built-in solvent presets (EPS + ORCA SMD name), exit |
+| `--list-methods` | print MOPAC Hamiltonians, ORCA method labels and suggested basis sets, exit |
 
 ### Solvents
 
@@ -493,6 +500,104 @@ molsolvkit --list-solvents
 | `--force` | off | ignore cached results and recompute everything |
 
 Exit codes: `0` when the CSV was written (even if some rows failed — check `status`), `2` for configuration/input errors, `130` on Ctrl-C. Ctrl-C kills running engines; completed stages remain cached.
+
+## Exploring options
+
+Discover what is available without starting a calculation:
+
+```bash
+molsolvkit --help          # every option with its default, allowed values and examples
+molsolvkit --list-solvents # solvent presets: label, MOPAC EPS, ORCA SMD name, aliases
+molsolvkit --list-methods  # MOPAC Hamiltonians, ORCA method labels, suggested basis sets
+molsolvkit --check --mopac-path ... --orca-path ... --multiwfn-path ...   # resolved settings summary
+```
+
+### MOPAC Hamiltonians (`--mopac-method`, default `PM7`)
+
+| Method | When to use it |
+|---|---|
+| `PM7` (default) | general-purpose modern semiempirical model; balance of speed and accuracy |
+| `PM6`, `PM6-D3`, `PM6-D3H4`, `PM6-D3H4X`, `PM6-DH2` | older parameterisation; dispersion/hydrogen-bond-corrected variants for non-covalent systems |
+| `PM7-TS` | transition-state geometries only (not for minima) |
+| `AM1`, `PM3` | older, very fast models; useful for quick comparisons |
+| `RM1`, `MNDO`, `MNDOD` | alternative reparameterisations; `MNDOD` includes dispersion |
+
+MOPAC only optimises the geometry (and provides the starting point for ORCA); the final descriptors come from ORCA + Multiwfn. `--mopac-task sp` skips optimisation and keeps the RDKit/MMFF geometry; `--mopac-keywords "EF GNORM=0.01 PRECISE"` gives tighter convergence than the default `EF GNORM=1.0`.
+
+### ORCA methods (`--qm-method`) and basis sets (`--qm-basis`)
+
+| `--qm-method` | ORCA keyword | Notes |
+|---|---|---|
+| `b3lyp` (default) | `B3LYP` | hybrid GGA; matches the reference 27-QM workflow |
+| `b3lyp-d3bj` | `B3LYP D3BJ` | B3LYP + D3(BJ) dispersion (recommended for conformers/non-covalent) |
+| `b3lyp-d3` | `B3LYP D3` | B3LYP + D3 zero-damping |
+| `pbe0`, `pbe0-d3bj` | `PBE0`, `PBE0 D3BJ` | hybrid GGA alternative |
+| `pbe`, `pbe-d3bj`, `bp86`, `bp86-d3bj` | `PBE`, `PBE D3BJ`, `BP86`, `BP86 D3BJ` | GGA functionals (cheaper, no exact exchange) |
+| `wb97x-d`, `wb97x-d3`, `wb97x-v` | `wB97X-D`, `wB97X-D3`, `wB97X-V` | range-separated hybrids |
+| `m06-2x` | `M062X` | Minnesota hybrid meta-GGA |
+| `hf`, `mp2` | `HF`, `MP2` | Hartree–Fock / MP2 |
+
+A string with spaces (e.g. `--qm-method "B3LYP D3BJ RIJCOSX"`) is passed to ORCA verbatim.
+
+| `--qm-basis` | Speed / use |
+|---|---|
+| `def2-SVP` | fast screening; roughly 3–6× faster than `def2-TZVP` |
+| `def2-TZVP` (default) | balanced triple-zeta for all elements |
+| `def2-TZVPP` | larger triple-zeta; slower |
+| `"def2-TZVP RIJCOSX def2/J"` | ORCA only: RIJCOSX approximation + auxiliary basis; often 2–5× faster hybrid SCF at essentially the same energy — **quote the string** |
+| `6-31G*`, `6-31+G*`, `6-311G*` | Pople bases for light elements (`+` adds diffuse functions) |
+| `cc-pVDZ`, `cc-pVTZ` | correlation-consistent bases; `cc-pVTZ` is expensive |
+
+### What the runtime options control
+
+| Option | Effect / guidance |
+|---|---|
+| `--jobs N`, `-j N` | molecules processed in parallel; each job runs its own MOPAC/ORCA/Multiwfn stages |
+| `--qm-threads N` | ORCA threads per job (`%pal nprocs N end`); auto = logical CPUs / `--jobs` on Linux/macOS, 1 on Windows. Keep `--jobs × --qm-threads` within your CPU allocation. If parallel ORCA fails with an MPI/Tool-Parallel error, use `--qm-threads 1` or load the matching OpenMPI module |
+| `--qm-memory-mb N` | memory budget per ORCA job (default 4000 MB), split across its threads |
+| `--multiwfn-threads N` | OpenMP threads for Multiwfn (`-nt`); auto = CPUs / `--jobs` |
+| `--mopac-threads N` | threads per MOPAC job (default 1; keep 1 with `--jobs > 1`) |
+| `--mopac-keywords "..."` | replaces default `EF GNORM=1.0`; e.g. tighter optimisation, `PULAY` for difficult SCF |
+| `--qm-extra "..."` | single line appended to ORCA's `!` line (`CHELPG`, `RIJCOSX def2/J`) or raw `%`-block lines inserted before the coordinates |
+| `--timeout SECONDS` | per-call timeout for MOPAC/ORCA/orca_2mkl/Multiwfn; 0 = off; the whole process tree is killed on expiry |
+| `--conformers N`, `--seed INT` | generate `N` RDKit conformers and keep the lowest MMFF94s/UFF energy (default 1, seed `0xF00D`) |
+| `--largest-fragment` | keep only the largest fragment before computing (salts/solvates) |
+| `--fallback-rdkit` | if MOPAC fails, still run ORCA on the RDKit geometry (row becomes `partial`) |
+| `--legacy-softness` | use `S = 1/η` instead of the default `S = 1/(2η)` |
+| `--rdkit-descriptors` | append 13 optional `rdkit_*` 2D descriptors (off by default, so the CSV stays at 75 columns) |
+| `--force` | ignore the per-stage cache and recompute everything |
+| `--no-surface` | skip Multiwfn (27 QM descriptors only; no Multiwfn/`orca_2mkl` needed) |
+
+### Common recipes
+
+```bash
+# Fast screen (smaller basis; still PM7 geometry optimization + both solvents)
+molsolvkit five_drugs.csv ... --qm-basis def2-SVP --jobs 4 --qm-threads 1
+
+# Default production run, 4 molecules in parallel, serial ORCA (no MPI needed)
+molsolvkit five_drugs.csv ... --jobs 4 --qm-threads 1 --multiwfn-threads 4
+
+# Faster hybrid SCF at the same B3LYP/def2-TZVP level (quote the basis string)
+molsolvkit five_drugs.csv ... --qm-basis "def2-TZVP RIJCOSX def2/J" --jobs 2 --qm-threads 8
+
+# Dispersion-corrected functional
+molsolvkit five_drugs.csv ... --qm-method b3lyp-d3bj
+
+# PM6 geometry optimization with tighter convergence
+molsolvkit five_drugs.csv ... --mopac-method PM6 --mopac-keywords "EF GNORM=0.01 PRECISE"
+
+# 27 QM descriptors only (no Multiwfn); add RDKit 2D descriptors
+molsolvkit five_drugs.csv ... --no-surface --rdkit-descriptors
+
+# Custom solvent pair: water vs n-hexane
+molsolvkit five_drugs.csv ... --polar water --nonpolar hexane
+
+# CHELPG charges in ORCA output (not needed for the 55 descriptors)
+molsolvkit five_drugs.csv ... --qm-extra CHELPG
+
+# Old softness convention (S = 1/eta)
+molsolvkit five_drugs.csv ... --legacy-softness
+```
 
 ## Caching, work directory and resume
 
@@ -537,7 +642,7 @@ final_work/
 No external quantum-chemistry programs are needed for the test-suite: parser tests use realistic output snippets, and end-to-end tests use fake MOPAC / ORCA / `orca_2mkl` / Multiwfn wrappers that exercise two-solvent EPS geometries, SMD parsing, surface parsing, caching/resume, `--force`, partial failures, `--fallback-rdkit`, `--no-surface`, `--legacy-softness`, custom solvents and CLI errors.
 
 ```bash
-python -m unittest discover -s tests -v     # 82 tests
+python -m unittest discover -s tests -v     # 85 tests
 ```
 
 Project layout:
@@ -556,7 +661,6 @@ molsolvkit/
   pipeline.py        two-solvent orchestration, caching, parallelism, result table
 examples/molecules.csv     sample SMILES table
 examples/five_drugs.csv    five example drugs (aspirin, caffeine, ibuprofen, paracetamol, naproxen)
-examples/run_slurm.sh      SLURM batch template for Linux clusters
 tests/                     unittest suite + fake engines
 .github/workflows/   ci.yml (tests) and release.yml (PyPI trusted publishing)
 ```
@@ -587,10 +691,10 @@ The repository is prepared for `https://github.com/abhibiocompute/molsolvkit`.
 4. On GitHub: **Settings → Environments → New environment** → name it `pypi` (optionally restrict to tags `v*`).
 5. Release:
    ```bash
-   git tag v0.1.2
-   git push origin v0.1.2
+   git tag v0.1.3
+   git push origin v0.1.3
    ```
-   `.github/workflows/release.yml` runs tests, checks that the tag matches the `pyproject.toml` version, builds sdist/wheel, validates with `twine check`, and publishes to PyPI using OIDC trusted publishing. Replace `v0.1.2` with the version in `pyproject.toml` for every new release (PyPI does not allow re-uploading an existing version).
+   `.github/workflows/release.yml` runs tests, checks that the tag matches the `pyproject.toml` version, builds sdist/wheel, validates with `twine check`, and publishes to PyPI using OIDC trusted publishing. Replace `v0.1.3` with the version in `pyproject.toml` for every new release (PyPI does not allow re-uploading an existing version).
 6. Users install with `pip install molsolvkit`. For a new version, bump `version` in `pyproject.toml` (and `CITATION.cff`), commit, and push the matching `vX.Y.Z` tag.
 
 ## Citation

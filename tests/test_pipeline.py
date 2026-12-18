@@ -189,7 +189,10 @@ class PipelineTestBase(unittest.TestCase):
             env_patch.update(env_extra)
         with mock.patch.dict(os.environ, env_patch, clear=False):
             with contextlib.redirect_stdout(out_buf), contextlib.redirect_stderr(err_buf):
-                rc = cli.main(argv)
+                try:
+                    rc = cli.main(argv)
+                except SystemExit as exc:  # argparse errors / --help
+                    rc = int(exc.code) if isinstance(exc.code, int) else 1
         return rc, out_buf.getvalue(), err_buf.getvalue()
 
     def _log_lines(self):
@@ -744,6 +747,8 @@ class TestOptionsAndSolvents(PipelineTestBase):
         self.assertIn('"$HOME/mopac/build/mopac"', EPILOG)
         self.assertIn("five_drugs.csv", EPILOG)
         self.assertIn("Windows (PowerShell)", EPILOG)
+        self.assertIn("molsolvkit --list-methods", EPILOG)
+        self.assertIn("--input FILE / -i FILE", EPILOG)
         self.assertNotIn("--check ^", EPILOG)
 
     def test_help_runs_without_format_error(self):
@@ -754,7 +759,8 @@ class TestOptionsAndSolvents(PipelineTestBase):
         self.assertEqual(ctx.exception.code, 0)
         text = buf.getvalue()
         self.assertIn("examples (Linux/macOS", text)
-        self.assertIn("raw %-block lines", text)
+        self.assertIn("%-block text", text)
+        self.assertIn("--list-methods", text)
 
     def test_check_list_solvents_and_config_errors(self):
         rc, stdout, stderr = self._run(
@@ -813,7 +819,72 @@ class TestOptionsAndSolvents(PipelineTestBase):
             ["--mopac-path", str(self.eng), "--orca-path", str(self.eng), "--multiwfn-path", str(self.eng)]
         )
         self.assertEqual(rc, 2)
-        self.assertIn("give --input FILE or --smiles", stderr)
+        self.assertIn("give an input FILE", stderr)
+        self.assertIn("--smiles", stderr)
+
+    def test_list_methods(self):
+        rc, stdout, stderr = self._run(["--list-methods"])
+        self.assertEqual(rc, 0, stderr)
+        self.assertIn("MOPAC Hamiltonians", stdout)
+        self.assertIn("PM7", stdout)
+        self.assertIn("ORCA method labels", stdout)
+        self.assertIn("b3lyp", stdout)
+        self.assertIn("B3LYP D3BJ", stdout)
+        self.assertIn("def2-TZVP", stdout)
+        self.assertIn("def2-SVP", stdout)
+        self.assertIn("RIJCOSX def2/J", stdout)
+        self.assertIn("--list-solvents", stdout)
+
+    def test_positional_and_short_input_forms(self):
+        csv_path = self.tmp / "one.csv"
+        csv_path.write_text("id,SMILES\nethanol,CCO\n", encoding="utf-8")
+
+        common = [
+            "--mopac-path", str(self.eng),
+            "--orca-path", str(self.eng),
+            "--no-surface",
+            "--qm-threads", "1",
+            "--seed", "42",
+        ]
+        # 1) positional input file
+        out1, work1 = self.tmp / "pos.csv", self.tmp / "pos_work"
+        rc, _, stderr = self._run([str(csv_path), "-o", str(out1), "--work-dir", str(work1)] + common)
+        self.assertEqual(rc, 0, stderr)
+        df1 = pd.read_csv(out1)
+        self.assertEqual(df1.shape, (1, 47))
+        self.assertEqual(df1.iloc[0]["id"], "ethanol")
+        self.assertEqual(df1.iloc[0]["status"], "ok")
+
+        # 2) -i short option
+        out2, work2 = self.tmp / "short.csv", self.tmp / "short_work"
+        rc2, _, stderr2 = self._run(["-i", str(csv_path), "-o", str(out2), "--work-dir", str(work2)] + common)
+        self.assertEqual(rc2, 0, stderr2)
+        df2 = pd.read_csv(out2)
+        self.assertEqual(df2.shape, (1, 47))
+        self.assertEqual(df2.iloc[0]["status"], "ok")
+
+        # 3) --input long option still works
+        out3, work3 = self.tmp / "long.csv", self.tmp / "long_work"
+        rc3, _, stderr3 = self._run(["--input", str(csv_path), "-o", str(out3), "--work-dir", str(work3)] + common)
+        self.assertEqual(rc3, 0, stderr3)
+        self.assertEqual(pd.read_csv(out3).iloc[0]["status"], "ok")
+
+    def test_conflicting_input_forms(self):
+        csv_path = self.tmp / "one.csv"
+        csv_path.write_text("id,SMILES\nethanol,CCO\n", encoding="utf-8")
+        common = ["--mopac-path", str(self.eng), "--orca-path", str(self.eng), "--no-surface"]
+
+        rc, _, stderr = self._run([str(csv_path), "--input", str(csv_path)] + common)
+        self.assertEqual(rc, 2)
+        self.assertIn("not both", stderr)
+
+        rc, _, stderr = self._run([str(csv_path), "--smiles", "CCO"] + common)
+        self.assertEqual(rc, 2)
+        self.assertIn("not both", stderr)
+
+        rc, _, stderr = self._run(["--input", str(csv_path), "--smiles", "CCO"] + common)
+        self.assertEqual(rc, 2)  # argparse mutually exclusive group
+        self.assertIn("not allowed with argument", stderr)
 
 
 if __name__ == "__main__":
