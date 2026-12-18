@@ -729,6 +729,25 @@ class TestOptionsAndSolvents(PipelineTestBase):
         inp = (work_dir / "0001_mol_0001" / "water" / "orca" / "job.inp").read_text(encoding="utf-8")
         self.assertIn("* xyz 0 2", inp)
 
+    def test_help_epilog_is_linux_first(self):
+        from molsolvkit.cli import EPILOG
+
+        self.assertIn("/opt/orca/orca", EPILOG)
+        self.assertIn('"$HOME/mopac/build/mopac"', EPILOG)
+        self.assertIn("five_drugs.csv", EPILOG)
+        self.assertIn("Windows (PowerShell)", EPILOG)
+        self.assertNotIn("--check ^", EPILOG)
+
+    def test_help_runs_without_format_error(self):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            with self.assertRaises(SystemExit) as ctx:
+                cli.main(["--help"])
+        self.assertEqual(ctx.exception.code, 0)
+        text = buf.getvalue()
+        self.assertIn("examples (Linux/macOS", text)
+        self.assertIn("raw %-block lines", text)
+
     def test_check_list_solvents_and_config_errors(self):
         rc, stdout, stderr = self._run(
             ["--check", "--mopac-path", str(self.eng), "--orca-path", str(self.eng), "--multiwfn-path", str(self.eng)]

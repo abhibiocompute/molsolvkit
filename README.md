@@ -36,6 +36,7 @@ The default solvent pair reproduces the water / 1-octanol workflow:
 - [Requirements](#requirements)
 - [Installation](#installation)
 - [Quick start](#quick-start)
+- [Running on Linux and HPC](#running-on-linux-and-hpc)
 - [Input formats](#input-formats)
 - [Solvent configuration](#solvent-configuration)
 - [What is computed](#what-is-computed)
@@ -51,22 +52,36 @@ The default solvent pair reproduces the water / 1-octanol workflow:
 
 ## Requirements
 
-- Python ≥ 3.9 with `rdkit`, `pandas`, `openpyxl` (installed automatically with the package).
-- **MOPAC** (MOPAC2016 or the open-source MOPAC build; must support `EPS=` COSMO geometry optimization).
-- **ORCA** with native SMD solvation and the bundled **`orca_2mkl`** utility (same folder as `orca`/`orca.exe` by default).
-- **Multiwfn** (no-GUI build recommended: `Multiwfn_noGUI` / `Multiwfn_noGUI.exe`).
+**Platform support:** **Linux is the primary platform** (workstations and HPC clusters); macOS works the same way. Windows is also supported — use the `.exe` names and PowerShell syntax shown in [Windows (PowerShell)](#windows-powershell). Note that ORCA defaults to a single thread on Windows (see [Notes and troubleshooting](#notes-and-troubleshooting)).
 
-The external programs are **not** bundled or redistributed by `molsolvkit`; install them separately and respect their licenses. `molsolvkit` only generates inputs, runs them in per-job folders, and parses their outputs.
+- Python ≥ 3.9 with `rdkit`, `pandas`, `openpyxl` (installed automatically with the package).
+- **MOPAC** — MOPAC2016 or the open-source `mopac` build; must support `EPS=` COSMO geometry optimization.
+- **ORCA** — with native SMD solvation and the bundled **`orca_2mkl`** utility in the same directory as `orca` (on Windows: `orca.exe` and `orca_2mkl.exe`).
+- **Multiwfn** — no-GUI build recommended: `Multiwfn_noGUI` (on Windows: `Multiwfn_noGUI.exe`).
+
+**Installing on Linux without root / on a shared cluster:** use a virtual environment or conda environment, or install for your user only:
+
+```bash
+python3 -m venv ~/venvs/molsolvkit
+source ~/venvs/molsolvkit/bin/activate
+pip install --upgrade pip
+pip install molsolvkit
+
+# or, without activating an environment:
+pip install --user molsolvkit
+```
+
+The external programs are **not** bundled or redistributed by `molsolvkit`; install them separately (or load them via your cluster's `module load` system) and respect their licenses. `molsolvkit` only generates inputs, runs them in per-job folders, and parses their outputs.
 
 > **Psi4 is intentionally not supported here.** Psi4 has no native SMD model (only PCM), so it cannot produce the SMD CDS correction or the SMD-corrected energies required for the 27 QM descriptors. ORCA is used for the QM stage and its `.gbw` feeds Multiwfn.
 
 ## Installation
 
 ```bash
-# From PyPI (once released)
+# From PyPI (Linux, macOS, Windows)
 pip install molsolvkit
 
-# Directly from GitHub (works as soon as the repository is pushed)
+# Directly from GitHub
 pip install git+https://github.com/abhibiocompute/molsolvkit.git
 
 # Development / editable install from a clone
@@ -79,25 +94,28 @@ This provides the `molsolvkit` command (and `python -m molsolvkit`).
 
 ## Quick start
 
+The commands below use **Linux** paths and line continuations (`\`), since Linux/HPC is the primary target. Path arguments may point to an executable **or** to the folder containing it; adjust the paths to match your installation (they may be under `/opt/...`, `/apps/...`, `$HOME/...`, or a module-managed location — `which orca`, `which mopac` help).
+
 ```bash
-# 1. Optional: verify that paths, solvents and settings resolve
+# 1. Verify that paths, solvents and settings resolve
 molsolvkit --check \
-  --mopac-path "C:\MOPAC2016\MOPAC2016.exe" \
-  --orca-path "C:\ORCA\orca.exe" \
-  --multiwfn-path "C:\Multiwfn\Multiwfn_noGUI.exe"
+  --mopac-path "$HOME/mopac/build/mopac" \
+  --orca-path "/opt/orca/orca" \
+  --multiwfn-path "$HOME/Multiwfn/Multiwfn_noGUI"
 
 # 2. List built-in solvent presets (EPS + ORCA SMD name)
 molsolvkit --list-solvents
 
-# 3. Run the default two-solvent workflow (water + 1-octanol)
-molsolvkit examples/molecules.csv \
-  --mopac-path "C:\MOPAC2016\MOPAC2016.exe" \
-  --orca-path "C:\ORCA\orca.exe" \
-  --multiwfn-path "C:\Multiwfn\Multiwfn_noGUI.exe" \
+# 3. Run the default two-solvent workflow on five example drugs (water + 1-octanol)
+molsolvkit examples/five_drugs.csv \
+  --mopac-path "$HOME/mopac/build/mopac" \
+  --orca-path "/opt/orca/orca" \
+  --multiwfn-path "$HOME/Multiwfn/Multiwfn_noGUI" \
+  --jobs 2 --qm-threads 8 \
   -o final.csv
 ```
 
-On Linux/macOS the same commands work with Unix paths; path arguments may point to an executable or to the folder containing it. If `-o` is omitted, the CSV is written next to the input as `<input_stem>_descriptors.csv` (`descriptors.csv` in the current directory when using `--smiles`). Work files and cache go to `<output_stem>_work/` unless `--work-dir` is given.
+If `-o` is omitted, the CSV is written next to the input as `<input_stem>_descriptors.csv` (`descriptors.csv` in the current directory when using `--smiles`). Work files and cache go to `<output_stem>_work/` unless `--work-dir` is given.
 
 Minimal output for one molecule:
 
@@ -113,6 +131,45 @@ MPI_Octanol_kcal_mol,...,Density_Octanol_g_cm3
 ```
 
 Default CSV width: **75 columns = 20 metadata + 27 QM + 28 surface**. `--rdkit-descriptors` appends 13 `rdkit_*` columns (88 total); `--no-surface` removes the 28 surface columns (47 total, no Multiwfn needed).
+
+### Windows (PowerShell)
+
+Every feature works on Windows too, using `.exe` paths and PowerShell's backtick (`` ` ``) as the line continuation:
+
+```powershell
+molsolvkit examples\five_drugs.csv `
+  --mopac-path "C:\MOPAC2016\MOPAC2016.exe" `
+  --orca-path "C:\ORCA\orca.exe" `
+  --multiwfn-path "C:\Multiwfn\Multiwfn_noGUI.exe" `
+  --jobs 2 --qm-threads 4 `
+  -o final.csv
+```
+
+ORCA defaults to **1 thread** on Windows (parallel ORCA needs MPI); pass `--qm-threads N` explicitly if your MPI setup works. Multiwfn is usually `Multiwfn_noGUI.exe`.
+
+## Running on Linux and HPC
+
+- **Threads:** on Linux/macOS each ORCA job uses `logical CPUs / --jobs` threads by default (override with `--qm-threads N`); Multiwfn uses the same default (`--multiwfn-threads N`). With 32 logical CPUs and `--jobs 2 --qm-threads 8`, two molecules run concurrently with 8 ORCA threads each.
+- **Long batches:** run inside `tmux`/`screen`, or under `nohup`:
+  ```bash
+  nohup molsolvkit molecules.csv \
+    --mopac-path "$HOME/mopac/build/mopac" \
+    --orca-path "/opt/orca/orca" \
+    --multiwfn-path "$HOME/Multiwfn/Multiwfn_noGUI" \
+    --jobs 2 --qm-threads 8 --timeout 7200 \
+    -o final.csv > molsolvkit.log 2>&1 &
+
+  tail -f molsolvkit.log
+  ```
+- **Resume:** if the job is interrupted or some rows fail, rerun the same command with the same output/work directory; completed stages are reused and only missing/failed stages rerun. Use `--force` to recompute everything.
+- **SLURM:** a small job template is included at `examples/run_slurm.sh`:
+  ```bash
+  # edit MOPAC_BIN / ORCA_BIN / MULTIWFN_BIN inside the script (or export them)
+  sbatch examples/run_slurm.sh examples/five_drugs.csv
+  ```
+  Adjust `#SBATCH --cpus-per-task`, `JOBS` and `THREADS` to your node; by default two molecules run in parallel with eight ORCA threads each.
+- **Shared clusters / no root:** install with `pip install --user molsolvkit` or activate a venv/conda environment; `module load` your MOPAC/ORCA/Multiwfn installation and pass the resulting executable paths (or put them on `PATH` and omit the path flags).
+- **Scratch space:** ORCA and Multiwfn write sizeable temporary files; put `--work-dir` on a fast local disk (not a slow network mount). Spaces in installation paths are fine; if ORCA/MPI complains, use a work path without spaces.
 
 ## Input formats
 
@@ -421,7 +478,7 @@ molsolvkit --list-solvents
 |---|---|---|
 | `--qm-method METHOD` | `b3lyp` | method label or ORCA keywords |
 | `--qm-basis BASIS` | `def2-TZVP` | basis set (may contain ORCA aux keywords) |
-| `--qm-threads N` | auto | threads per ORCA job; ORCA on Windows defaults to 1, elsewhere logical CPUs / `--jobs` |
+| `--qm-threads N` | auto | threads per ORCA job; on Linux/macOS defaults to logical CPUs / `--jobs`, on Windows defaults to 1 |
 | `--qm-memory-mb N` | `4000` | memory budget per ORCA job (MB), divided across threads (min 300 MB/core) |
 | `--qm-extra "..."` | – | extra ORCA keywords (e.g. `CHELPG`, `RIJCOSX def2/J`) or raw `%`-block lines |
 | `--fallback-rdkit` | off | if MOPAC fails, run ORCA on the RDKit geometry instead of skipping that solvent |
@@ -464,11 +521,11 @@ final_work/
 
 - **No Psi4 mode.** Psi4 lacks native SMD; the 27-QM set requires ORCA's SMD output and ORCA's `.gbw` → Molden conversion for Multiwfn.
 - **ORCA versions**: input uses the `%cpcm / smd true / SMDSOLVENT "..." / end` block and parsing targets the ORCA 5/6 SMD output fields (`Total Energy`, `SMD CDS free energy correction energy`, `Virial Ratio`, `Magnitude (a.u.)`, `ORBITAL ENERGIES`). If a different ORCA version renames a field, the row error reports exactly which value was missing.
-- **ORCA parallel on Windows**: defaults to 1 thread because parallel ORCA needs MPI. Pass `--qm-threads N` if your MPI works; otherwise leave it at 1. On Linux/macOS the default splits logical CPUs across `--jobs`.
+- **ORCA threads**: on Linux/macOS each ORCA job defaults to logical CPUs / `--jobs` threads and runs in parallel (`%pal nprocs N end`) when that number is > 1. On Windows the default is 1 thread because parallel ORCA needs MPI; pass `--qm-threads N` if your MPI setup works, otherwise leave it at 1.
 - **MOPAC keywords**: the default `EF GNORM=1.0` matches the reference workflow. For tighter geometries use e.g. `--mopac-keywords "EF GNORM=0.01 PRECISE"`; for a single point use `--mopac-task sp`.
 - **CHELPG**: not an optimization keyword; it requests CHELPG charges and is not needed for the 55 descriptors. Add it manually with `--qm-extra CHELPG` if you want it in the ORCA output.
 - **ORCA basis/aux keywords**: quote strings containing spaces, e.g. `--qm-basis "def2-TZVP RIJCOSX def2/J"`.
-- **Multiwfn**: use a no-GUI build (`Multiwfn_noGUI.exe` / `Multiwfn_noGUI`). The copied `.gbw` and Molden file can be large but are deleted from `scratch/` after each analysis. `--multiwfn-threads` controls OpenMP threads; `OMP_STACKSIZE`/`KMP_STACKSIZE` default to 2000M if unset.
+- **Multiwfn**: use a no-GUI build (`Multiwfn_noGUI`; on Windows `Multiwfn_noGUI.exe`). The copied `.gbw` and Molden file can be large but are deleted from `scratch/` after each analysis. `--multiwfn-threads` controls OpenMP threads; `OMP_STACKSIZE`/`KMP_STACKSIZE` default to 2000M if unset.
 - **`orca_2mkl` not found**: pass `--orca-2mkl PATH`, or use `--no-surface` to run only the 27 QM descriptors.
 - **MOPAC element coverage**: unsupported elements make that solvent's MOPAC step fail; downstream stages for that solvent are skipped (or `--fallback-rdkit` runs ORCA on the RDKit geometry).
 - **Open-shell systems**: MOPAC receives `MS=(mult−1)/2` and `UHF` for multiplicity > 1; ORCA uses alpha (`SPIN UP`) orbitals for HOMO/LUMO. Specify `multiplicity` in the input for triplets and other high-spin states (e.g. O₂ `[O][O]` is detected as triplet from two radicals; `O=O` defaults to singlet).
@@ -479,7 +536,7 @@ final_work/
 No external quantum-chemistry programs are needed for the test-suite: parser tests use realistic output snippets, and end-to-end tests use fake MOPAC / ORCA / `orca_2mkl` / Multiwfn wrappers that exercise two-solvent EPS geometries, SMD parsing, surface parsing, caching/resume, `--force`, partial failures, `--fallback-rdkit`, `--no-surface`, `--legacy-softness`, custom solvents and CLI errors.
 
 ```bash
-python -m unittest discover -s tests -v     # 80 tests
+python -m unittest discover -s tests -v     # 82 tests
 ```
 
 Project layout:
@@ -496,8 +553,10 @@ molsolvkit/
   surface.py         orca_2mkl + Multiwfn surface analysis runner and parser
   qm_descriptors.py  descriptor definitions, formulas, column templates, units, rounding
   pipeline.py        two-solvent orchestration, caching, parallelism, result table
-examples/molecules.csv
-tests/               unittest suite + fake engines
+examples/molecules.csv     sample SMILES table
+examples/five_drugs.csv    five example drugs (aspirin, caffeine, ibuprofen, paracetamol, naproxen)
+examples/run_slurm.sh      SLURM batch template for Linux clusters
+tests/                     unittest suite + fake engines
 .github/workflows/   ci.yml (tests) and release.yml (PyPI trusted publishing)
 ```
 
@@ -527,10 +586,10 @@ The repository is prepared for `https://github.com/abhibiocompute/molsolvkit`.
 4. On GitHub: **Settings → Environments → New environment** → name it `pypi` (optionally restrict to tags `v*`).
 5. Release:
    ```bash
-   git tag v0.1.0
-   git push origin v0.1.0
+   git tag v0.1.1
+   git push origin v0.1.1
    ```
-   `.github/workflows/release.yml` runs tests, checks that the tag matches the `pyproject.toml` version, builds sdist/wheel, validates with `twine check`, and publishes to PyPI using OIDC trusted publishing.
+   `.github/workflows/release.yml` runs tests, checks that the tag matches the `pyproject.toml` version, builds sdist/wheel, validates with `twine check`, and publishes to PyPI using OIDC trusted publishing. Replace `v0.1.1` with the version in `pyproject.toml` for every new release (PyPI does not allow re-uploading an existing version).
 6. Users install with `pip install molsolvkit`. For a new version, bump `version` in `pyproject.toml` (and `CITATION.cff`), commit, and push the matching `vX.Y.Z` tag.
 
 ## Citation

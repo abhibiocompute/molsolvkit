@@ -46,26 +46,31 @@ def _auto_int(value: str) -> int:
 
 
 EPILOG = """\
-examples:
-  # Windows: install and check the three external programs
-  molsolvkit --check ^
-      --mopac-path "C:\\MOPAC2016\\MOPAC2016.exe" ^
-      --orca-path "C:\\ORCA\\orca.exe" ^
-      --multiwfn-path "C:\\Multiwfn\\Multiwfn_noGUI.exe"
+examples (Linux/macOS; paths may point to an executable or to its folder):
+  # Check the three external programs
+  molsolvkit --check \\
+      --mopac-path "$HOME/mopac/build/mopac" \\
+      --orca-path "/opt/orca/orca" \\
+      --multiwfn-path "$HOME/Multiwfn/Multiwfn_noGUI"
 
   # Default two-solvent run: water (EPS=78.4) and 1-octanol (EPS=9.86)
-  molsolvkit molecules.csv ^
-      --mopac-path "C:\\MOPAC2016\\MOPAC2016.exe" ^
-      --orca-path "C:\\ORCA\\orca.exe" ^
-      --multiwfn-path "C:\\Multiwfn\\Multiwfn_noGUI.exe" ^
+  molsolvkit examples/five_drugs.csv \\
+      --mopac-path "$HOME/mopac/build/mopac" \\
+      --orca-path "/opt/orca/orca" \\
+      --multiwfn-path "$HOME/Multiwfn/Multiwfn_noGUI" \\
+      --jobs 2 --qm-threads 8 \\
       -o final.csv
 
   # Custom solvent pair (label:EPS:ORCA_SMD_NAME)
   molsolvkit molecules.csv ... --polar water:78.4:WATER --nonpolar hexane:1.89:N-HEXANE
 
   # Different levels of theory / optional keywords
-  molsolvkit molecules.csv ... --mopac-method PM6 --qm-method b3lyp-d3bj ^
+  molsolvkit molecules.csv ... --mopac-method PM6 --qm-method b3lyp-d3bj \\
       --qm-basis def2-SVP --qm-extra CHELPG
+
+  # Windows (PowerShell): same options with .exe paths, e.g.
+  #   --mopac-path "C:\\MOPAC2016\\MOPAC2016.exe" --orca-path "C:\\ORCA\\orca.exe"
+  #   --multiwfn-path "C:\\Multiwfn\\Multiwfn_noGUI.exe" --qm-threads 4
 
 Defaults: RDKit 3D -> MOPAC PM7 COSMO geometry optimization (EPS per solvent)
 -> ORCA B3LYP/def2-TZVP SMD single point -> Multiwfn surface analysis.
@@ -131,7 +136,7 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("--qm-basis", default="def2-TZVP", help="Basis set or ORCA basis/aux keywords (default: def2-TZVP; e.g. def2-SVP, 6-31G*, 'def2-TZVP RIJCOSX def2/J').")
     g.add_argument("--qm-threads", type=_positive_int, default=None, help="Threads per ORCA job (default: auto; ORCA on Windows defaults to 1).")
     g.add_argument("--qm-memory-mb", type=_positive_int, default=4000, help="Memory budget per ORCA job in MB, split across threads (default: 4000).")
-    g.add_argument("--qm-extra", default="", help="Extra ORCA keywords (single line, e.g. 'CHELPG' or 'RIJCOSX def2/J') or raw %-block lines.")
+    g.add_argument("--qm-extra", default="", help="Extra ORCA keywords (single line, e.g. 'CHELPG' or 'RIJCOSX def2/J') or raw %%-block lines.")
     g.add_argument("--fallback-rdkit", action="store_true", help="If MOPAC fails, still run ORCA on the RDKit geometry instead of skipping that solvent.")
     g.add_argument("--multiwfn-threads", type=_positive_int, default=None, help="Threads for Multiwfn surface analysis (default: auto = CPUs / --jobs).")
 
